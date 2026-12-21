@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Santa meter</title>
+<meta name="claude:search" content="A Christmas gauge that reads whether a child has been good or bad this year. Press Read, stand in front of the camera to be scanned, and the needle swings back and forth across a brass dial before settling on Good or Bad, with an elf talking through the scan and Santa reading his note aloud. A grown-ups screen picks the answer and what Santa mentions, and counts the sleeps to Christmas. Like a naughty or nice meter, or Santa's list checker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{color-scheme:dark;--red:#a8101c;--deep:#5e0710;--gold:#e8b74a;--cream:#fbf3df;--green:#1f7a3a;--bad:#c4202d;--ink:#2a1a12}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(circle at 50% 30%,var(--red),var(--deep) 75%);color:var(--cream);font:17px/1.4 Nunito,system-ui,sans-serif;overflow-x:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,18px);padding:12px 16px;position:relative;z-index:1}
+h1{font:700 clamp(36px,min(9vw,7vh),64px)/1.05 "Mountains of Christmas",serif;margin:0;color:var(--gold);text-shadow:0 3px 0 #3a0409}
+.case{width:min(560px,100%,64vh);background:linear-gradient(#7b0a15,#4a050c);border:6px solid var(--gold);border-radius:28px 28px 18px 18px;padding:18px 18px 22px;box-shadow:0 18px 40px #0007,inset 0 2px 0 #fff3}
+svg{display:block;width:100%;height:auto}
+#result{min-height:1.1em;font:700 clamp(30px,min(8vw,6vh),56px)/1.1 "Mountains of Christmas",serif;text-align:center;opacity:0;transform:scale(.6);transition:opacity .4s,transform .5s cubic-bezier(.2,1.6,.4,1)}
+#result.on{opacity:1;transform:none}
+#result.good{color:#7fe39a}#result.bad{color:#ffb3b8}
+button{font:800 22px Nunito,sans-serif;color:var(--ink);background:var(--gold);border:0;border-radius:999px;padding:14px 48px;min-height:56px;box-shadow:0 6px 0 #9a7323,0 10px 20px #0006;cursor:pointer}
+button:active{transform:translateY(4px);box-shadow:0 2px 0 #9a7323}
+button:focus-visible{outline:3px solid var(--cream);outline-offset:4px}
+button:disabled{opacity:.6;cursor:default}
+.lights{display:flex;justify-content:space-between;padding:0 10px 10px}
+.lights i{width:14px;height:14px;border-radius:50%;background:#555;transition:background .15s,box-shadow .15s}
+.lights i.lit{background:var(--c);box-shadow:0 0 12px var(--c)}
+#msg{max-width:30em;margin:0;text-align:center;font-size:clamp(15px,min(4.2vw,2.4vh),19px);background:var(--cream);color:var(--ink);border-radius:14px;padding:12px 18px;box-shadow:0 8px 20px #0005;opacity:0;transform:translateY(10px);transition:opacity .6s .3s,transform .6s .3s}
+#msg:not(.on){display:none}
+#msg.on{opacity:1;transform:none}
+#msg b{display:block;font:700 22px "Mountains of Christmas",serif;color:var(--red);margin-top:4px}
+.case{position:relative}
+#scan{position:absolute;inset:0;border-radius:22px 22px 12px 12px;background:#14040ae8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+#scan.on{display:flex}
+.ring{position:relative;width:min(52%,190px);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #7fe39a;box-shadow:0 0 28px #7fe39a;background:radial-gradient(circle at 50% 38%,#7fe39a55 0 22%,transparent 23%),radial-gradient(ellipse at 50% 100%,#7fe39a55 0 45%,transparent 46%),#0b2a16}
+.ring video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+.ring video.off{display:none}
+.beam{position:absolute;left:0;right:0;top:0;height:5px;background:#b9ffcb;box-shadow:0 0 16px 6px #7fe39a;animation:sweep 1.1s ease-in-out infinite alternate}
+@keyframes sweep{to{top:calc(100% - 5px)}}
+#scantxt{margin:0;max-width:90%;text-align:center;min-height:2.6em;font:800 19px Nunito,sans-serif;color:#b9ffcb;letter-spacing:.02em}
+@media(prefers-reduced-motion:reduce){.beam{animation:none;top:50%}}
+#result.close{color:var(--gold)}
+#setup{position:fixed;inset:0;z-index:5;background:#000b;display:flex;align-items:flex-end;justify-content:center}
+#setup[hidden]{display:none}
+.sheet{width:min(560px,100%);max-height:92vh;overflow:auto;touch-action:pan-y;user-select:text;background:var(--cream);color:var(--ink);border-radius:22px 22px 0 0;padding:20px 18px 28px}
+.sheet h2{font:700 32px/1.1 "Mountains of Christmas",serif;color:var(--red);margin:0 0 4px}
+.sheet h3{font:800 15px Nunito,sans-serif;margin:18px 0 8px;color:#6b4a2e}
+.sheet p{margin:4px 0;font-size:15px;color:#5a4535}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.sheet p.sub{flex-basis:100%;margin:6px 0 0;font-size:13px;font-weight:800}
+.sheet button{font:800 15px Nunito,sans-serif;padding:8px 14px;min-height:44px;border-radius:999px;background:#efe2c2;color:var(--ink);box-shadow:none;border:2px solid transparent}
+.sheet button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
+.sheet button.good[aria-pressed=true]{background:var(--green)}
+.sheet button.work[aria-pressed=true],.sheet button.bad[aria-pressed=true]{background:var(--bad)}
+.sheet button:active{transform:none}
+.sheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-weight:800;border-bottom:1px solid #e6d6b2}
+.sheet input[type=checkbox]{width:26px;height:26px;accent-color:var(--green)}
+.sheet .done{display:block;width:100%;margin-top:20px;background:var(--gold);font-size:18px}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+@media(prefers-reduced-motion:reduce){#snow{display:none}}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <h1 id="title">Santa meter</h1>
+  <div class="case">
+    <div class="lights" id="lights"></div>
+    <svg viewBox="0 0 400 240" aria-label="Santa meter dial">
+      <defs>
+        <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#efe0bd"/></linearGradient>
+      </defs>
+      <path d="M20 220 A180 180 0 0 1 380 220 Z" fill="url(#face)" stroke="#c99a3a" stroke-width="6"/>
+      <path d="M45 220 A155 155 0 0 1 200 65" fill="none" stroke="var(--bad)" stroke-width="26"/>
+      <path d="M200 65 A155 155 0 0 1 355 220" fill="none" stroke="var(--green)" stroke-width="26"/>
+      <g id="ticks" stroke="#2a1a12" stroke-width="2"></g>
+      <text x="100" y="196" font-family="Mountains of Christmas,serif" font-weight="700" font-size="36" fill="var(--bad)" text-anchor="middle">Bad</text>
+      <text x="300" y="196" font-family="Mountains of Christmas,serif" font-weight="700" font-size="36" fill="var(--green)" text-anchor="middle">Good</text>
+      <g id="needle" transform="rotate(0 200 220)">
+        <path d="M196 222 L200 58 L204 222 Z" fill="#2a1a12"/>
+        <circle cx="200" cy="74" r="7" fill="#fff" stroke="#2a1a12" stroke-width="2"/>
+      </g>
+      <circle cx="200" cy="220" r="18" fill="var(--gold)" stroke="#9a7323" stroke-width="4"/>
+      <circle cx="200" cy="220" r="6" fill="#fff8"/>
+    </svg>
+    <div id="scan"><div class="ring"><video id="video" playsinline muted autoplay></video><div class="beam"></div></div><p id="scantxt"></p></div>
+  </div>
+  <div id="result" aria-live="polite"></div>
+  <p id="msg" aria-live="polite"></p>
+  <button id="read" type="button">Read</button>
+</main>
+<div id="setup" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <h2 id="setup-title">Grown-ups only</h2>
+    <p>Long-press the title to open this. Swipe anywhere on the meter screen: left for Bad, right for Good, up for Too close.</p>
+    <h3>Next answer</h3>
+    <div class="row" id="answers"></div>
+    <h3>Santa mentions, next reading only</h3>
+    <div class="row" id="reasons"></div>
+    <h3>Settings</h3>
+    <label>Camera scan <input type="checkbox" id="opt-camera"></label>
+    <label>Voices <input type="checkbox" id="opt-voices"></label>
+    <label>One reading a day <input type="checkbox" id="opt-lock"></label>
+    <div class="row" style="margin-top:12px"><button type="button" id="clear-day">Clear today's reading</button></div>
+    <p id="day-state"></p>
+    <p>Names and lines are recorded; ask Claude to change them.</p>
+    <button type="button" class="done" id="setup-done">Done</button>
+  </div>
+</div>
+<script src="lines.js"></script>
+<script>
+{
+  const MAX = 68;
+  const $ = id => document.getElementById(id);
+  const needle = $('needle'), result = $('result'), msg = $('msg'), btn = $('read'), lights = $('lights');
+  const scanEl = $('scan'), video = $('video'), scanTxt = $('scantxt'), setup = $('setup');
+  const colors = ['#ff4d5a','#ffd24a','#5be37f','#5bb8ff','#ff8ae0'];
+  lights.innerHTML = Array.from({length: 11}, (_, i) => `<i style="--c:${colors[i % 5]}"></i>`).join('');
+  const bulbs = [...lights.children];
+  $('ticks').innerHTML = Array.from({length: 19}, (_, i) => {
+    const a = (-90 + i * 10) * Math.PI / 180, r1 = i % 3 ? 128 : 120, r2 = 138;
+    const p = r => [200 + r * Math.sin(a), 220 - r * Math.cos(a)].map(n => n.toFixed(1)).join(' ');
+    return `<path d="M${p(r1)} L${p(r2)}"/>`;
+  }).join('');
+
+  const any = a => a[Math.floor(Math.random() * a.length)];
+  const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem('santa-meter-' + k)) ?? d; } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem('santa-meter-' + k, JSON.stringify(v)); } catch (_) {} },
+  };
+  const opts = Object.assign({camera: true, voices: true, lock: true}, store.get('settings', {}));
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const sleepsLeft = () => {
+    const d = new Date(), t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((new Date(d.getFullYear(), 11, 25) - t) / 864e5);
+  };
+
+  let angle = 0, target = MAX, started = false, reading = false, reason = null, run = 0;
+  const kindOf = a => a > 0 ? 'good' : a < 0 ? 'bad' : 'close';
+  const draw = a => needle.setAttribute('transform', `rotate(${a.toFixed(2)} 200 220)`);
+  draw(angle);
+
+  // Audio: one context for effects and the recorded voices.
+  let ac = null, voice = null;
+  const ctx = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} return ac; };
+  const buffers = {};
+  const load = f => buffers[f] = buffers[f] || fetch(f).then(r => r.arrayBuffer())
+    .then(b => new Promise((ok, no) => ctx().decodeAudioData(b, ok, no))).catch(() => null);
+  const stopVoice = () => { run++; try { voice?.stop(); } catch (_) {} voice = null; };
+  // Resolves true once the line has been heard, false when it could not play.
+  async function play(f) {
+    if (!opts.voices) return false;
+    const b = await load(f), c = ctx();
+    if (!b || !c) return false;
+    try { voice?.stop(); } catch (_) {}
+    return new Promise(done => {
+      const s = c.createBufferSource();
+      s.buffer = b; s.connect(c.destination); s.onended = () => done(true);
+      voice = s; s.start();
+      setTimeout(() => done(true), b.duration * 1000 + 500);
+    });
+  }
+  const left = sleepsLeft();
+  [LINES.elf, LINES.elf_seen, LINES.elf_end, LINES.elf_already, ...Object.values(LINES.banter),
+   ...Object.values(left === 1 ? LINES.eve : LINES.santa)].flat().forEach(l => load(l.f));
+  if (LINES.sleeps[left]) load(LINES.sleeps[left].f);
+
+  function sound(f, d, type = 'square', v = .04, at = 0) {
+    const c = ctx(); if (!c) return;
+    try {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(v, t);
+      g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + d);
+    } catch (_) {}
+  }
+  function bells() {
+    for (let k = 0; k < 14; k++) {
+      const at = k * .13 + (k % 2) * .03;
+      [2093, 2637, 3136].forEach(f => sound(f * (1 + Math.random() * .03), .28, 'sine', .022, at));
+    }
+  }
+
+  // Hidden controls: swipe left for bad, right for good, up for too close.
+  let sx = 0, sy = 0, down = false, swiped = -1e9;
+  addEventListener('pointerdown', e => { if (setup.hidden) { down = true; sx = e.clientX; sy = e.clientY; } });
+  addEventListener('pointerup', e => {
+    if (!down) return; down = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { swiped = performance.now(); pick(dx > 0 ? MAX : -MAX); }
+    else if (dy <= -40 && -dy > Math.abs(dx) * 1.2) { swiped = performance.now(); pick(0); }
+  });
+  addEventListener('pointercancel', () => { down = false; });
+  addEventListener('keydown', e => {
+    if (!setup.hidden) { if (e.key === 'Escape') closeSetup(); return; }
+    if (e.key === 'ArrowLeft') pick(-MAX);
+    if (e.key === 'ArrowRight') pick(MAX);
+    if (e.key === 'ArrowUp') pick(0);
+  });
+  function pick(a) {
+    target = a; renderSetup();
+    if (!started && !reading) { started = true; glide(angle, a, 900, () => {}); }
+  }
+
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+  function glide(from, to, ms, done) {
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms);
+      angle = from + (to - from) * ease(t); draw(angle);
+      t < 1 ? requestAnimationFrame(step) : done();
+    };
+    requestAnimationFrame(step);
+  }
+  const clearShown = () => { result.className = ''; result.textContent = ''; msg.className = ''; msg.textContent = ''; };
+  function show(kind, text) {
+    result.textContent = {good: 'Good!', bad: 'Bad!', close: 'Too close to call!'}[kind];
+    result.className = 'on ' + kind;
+    msg.textContent = text;
+    msg.append(Object.assign(document.createElement('b'), {textContent: 'Love, Santa'}));
+    msg.className = 'on';
+    bulbs.forEach((b, k) => b.classList.toggle('lit', kind === 'good' || (kind === 'close' && k % 2 === 0)));
+  }
+
+  btn.addEventListener('click', async () => {
+    if (reading || performance.now() - swiped < 400) return;
+    ctx()?.resume?.(); stopVoice(); clearShown();
+    const last = store.get('last', null);
+    if (opts.lock && last && last.day === today()) return already(last);
+    reading = true; btn.disabled = true;
+    let stream = null;
+    if (opts.camera) try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false}); } catch (_) {}
+    scan(stream);
+  });
+
+  function already(last) {
+    reading = true; btn.disabled = true;
+    const line = any(LINES.elf_already);
+    scanTxt.textContent = line.t;
+    video.classList.add('off'); scanEl.classList.add('on');
+    play(line.f).then(async ok => {
+      if (!ok) await wait(2200);
+      await wait(300);
+      scanEl.classList.remove('on');
+      glide(angle, last.target, 1200, () => {
+        show(kindOf(last.target), last.text);
+        reading = false; btn.disabled = false;
+      });
+    });
+  }
+
+  async function scan(stream) {
+    video.classList.toggle('off', !stream);
+    if (stream) { video.srcObject = stream; video.play().catch(() => {}); }
+    scanTxt.textContent = 'Scanning...';
+    scanEl.classList.add('on');
+    const beeps = setInterval(() => sound(1500, .03, 'sine', .03), 280);
+    const t0 = performance.now();
+    await wait(600);
+    for (const l of [...shuffle(LINES.elf).slice(0, 2), any(LINES.elf_seen), any(LINES.elf_end)]) {
+      scanTxt.textContent = l.t;
+      if (!(await play(l.f))) await wait(1500);
+      await wait(250);
+    }
+    const rest = 5000 - (performance.now() - t0);
+    if (rest > 0) await wait(rest);
+    clearInterval(beeps); scanEl.classList.remove('on');
+    if (stream) { stream.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+    startRead();
+  }
+
+  function startRead() {
+    reading = true; started = true; btn.disabled = true; snowTo = 5;
+    const amps = [MAX + 12, MAX + 8, MAX + 2, 58, 48, 36];
+    let i = 0, side = angle > 0 ? -1 : 1;
+    const next = () => {
+      bulbs.forEach((b, k) => b.classList.toggle('lit', (k + i) % 2 === 0));
+      const sg = Math.sign(target);
+      let to, ms;
+      if (i < amps.length) { to = side * amps[i]; side = -side; ms = 520 + i * 70; }
+      else if (i === amps.length) { to = sg ? -sg * 22 : side * 26; ms = 900; }
+      else if (i === amps.length + 1) { to = sg ? target + sg * 8 : side * 10; ms = 1300; }
+      else if (i === amps.length + 2) { to = target; ms = 500; }
+      else return finish();
+      sound(i > amps.length ? 520 : 880, .06);
+      i++; glide(angle, to, ms, next);
+    };
+    next();
+  }
+
+  async function finish() {
+    const kind = kindOf(target), eve = left === 1;
+    const parts = [];
+    if (reason && LINES.reasons[reason]) parts.push(LINES.reasons[reason]);
+    parts.push(any((eve ? LINES.eve : LINES.santa)[kind]));
+    if (!eve && LINES.sleeps[left]) parts.push(LINES.sleeps[left]);
+    const text = parts.map(p => p.t).join(' ');
+    show(kind, text);
+    store.set('last', {day: today(), target, text});
+    reason = null; renderSetup();
+    if (kind === 'good') { [523, 659, 784, 1047].forEach((f, k) => sound(f, .35, 'triangle', .12, k * .16)); bells(); }
+    else if (kind === 'bad') [392, 330, 262].forEach((f, k) => sound(f, .35, 'triangle', .12, k * .16));
+    else [440, 494, 440, 494, 466].forEach((f, k) => sound(f, .22, 'triangle', .1, k * .14));
+    reading = false; btn.disabled = false; snowTo = kind === 'good' ? 2.5 : 1;
+    const me = ++run;
+    await wait(1100);
+    for (const p of [...parts, any(LINES.banter[kind])]) {
+      if (me !== run) return;
+      await play(p.f);
+      await wait(250);
+    }
+    snowTo = 1;
+  }
+
+  // Grown-ups screen: long-press the title.
+  let press = null;
+  $('title').addEventListener('pointerdown', e => {
+    const x = e.clientX, y = e.clientY;
+    press = {x, y, t: setTimeout(openSetup, 700)};
+  });
+  addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) { clearTimeout(press.t); press = null; } });
+  addEventListener('pointerup', () => { if (press) { clearTimeout(press.t); press = null; } });
+  function openSetup() { press = null; down = false; renderSetup(); setup.hidden = false; $('setup-done').focus(); }
+  function closeSetup() { setup.hidden = true; btn.focus(); }
+  $('setup-done').addEventListener('click', closeSetup);
+  setup.addEventListener('click', e => { if (e.target === setup) closeSetup(); });
+
+  const ANSWERS = [['bad', -MAX, 'Bad'], ['close', 0, 'Too close'], ['good', MAX, 'Good']];
+  $('answers').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(Number(b.dataset.v)); });
+  $('reasons').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    reason = b.dataset.r || null;
+    if (reason) load(LINES.reasons[reason].f);
+    renderSetup();
+  });
+  for (const k of ['camera', 'voices', 'lock']) $('opt-' + k).addEventListener('change', e => { opts[k] = e.target.checked; store.set('settings', opts); renderSetup(); });
+  $('clear-day').addEventListener('click', () => { store.set('last', null); renderSetup(); });
+  const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  function renderSetup() {
+    $('answers').innerHTML = ANSWERS.map(([k, v, label]) =>
+      `<button type="button" class="${k}" data-v="${v}" aria-pressed="${target === v}">${label}</button>`).join('');
+    const chip = ([k, r]) => `<button type="button" class="${r.kind}" data-r="${esc(k)}" aria-pressed="${reason === k}">${esc(r.label)}</button>`;
+    const rs = Object.entries(LINES.reasons);
+    $('reasons').innerHTML = `<button type="button" data-r="" aria-pressed="${!reason}">Nothing</button>` +
+      '<p class="sub">Good things</p>' + rs.filter(([, r]) => r.kind === 'good').map(chip).join('') +
+      '<p class="sub">To work on</p>' + rs.filter(([, r]) => r.kind === 'work').map(chip).join('');
+    for (const k of ['camera', 'voices', 'lock']) $('opt-' + k).checked = opts[k];
+    const last = store.get('last', null);
+    $('day-state').textContent = last && last.day === today()
+      ? `Read today: ${({good: 'Good', bad: 'Bad', close: 'Too close'})[kindOf(last.target)]}.` + (opts.lock ? ' Read again shows the same answer.' : '')
+      : 'No reading yet today.';
+  }
+
+  // Snow, faster while the needle swings.
+  let snowTo = 1, boost = 1;
+  const cv = $('snow'), cx = cv.getContext('2d');
+  let flakes = [];
+  const size = () => {
+    cv.width = innerWidth; cv.height = innerHeight;
+    flakes = Array.from({length: 80}, () => ({x: Math.random() * cv.width, y: Math.random() * cv.height, r: 1 + Math.random() * 3, s: .3 + Math.random()}));
+  };
+  const resizer = new ResizeObserver(size); resizer.observe(document.body);
+  const fall = () => {
+    boost += (snowTo - boost) * .03;
+    cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = '#ffffffb0';
+    for (const f of flakes) {
+      f.y += f.s * boost; f.x += Math.sin(f.y / 40) * .3 * boost;
+      if (f.y > cv.height) { f.y = -5; f.x = Math.random() * cv.width; }
+      cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 7); cx.fill();
+    }
+    requestAnimationFrame(fall);
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) fall();
+}
+</script>
+</body>
+</html>
