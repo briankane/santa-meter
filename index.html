@@ -14,7 +14,7 @@ html,body{height:100%}
 body{margin:0;background:radial-gradient(circle at 50% 30%,var(--red),var(--deep) 75%);color:var(--cream);font:17px/1.4 Nunito,system-ui,sans-serif;overflow-x:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,18px);padding:12px 16px;position:relative;z-index:1}
 h1{font:700 clamp(36px,min(9vw,7vh),64px)/1.05 "Mountains of Christmas",serif;margin:0;color:var(--gold);text-shadow:0 3px 0 #3a0409}
-.case{width:min(560px,100%,64vh);background:linear-gradient(#7b0a15,#4a050c);border:6px solid var(--gold);border-radius:28px 28px 18px 18px;padding:18px 18px 22px;box-shadow:0 18px 40px #0007,inset 0 2px 0 #fff3}
+.case{width:min(560px,100%,58vh);background:linear-gradient(#7b0a15,#4a050c);border:6px solid var(--gold);border-radius:28px 28px 18px 18px;padding:18px 18px 22px;box-shadow:0 18px 40px #0007,inset 0 2px 0 #fff3}
 svg{display:block;width:100%;height:auto}
 #result{min-height:1.1em;font:700 clamp(30px,min(8vw,6vh),56px)/1.1 "Mountains of Christmas",serif;text-align:center;opacity:0;transform:scale(.6);transition:opacity .4s,transform .5s cubic-bezier(.2,1.6,.4,1)}
 #result.on{opacity:1;transform:none}
@@ -26,19 +26,27 @@ button:disabled{opacity:.6;cursor:default}
 .lights{display:flex;justify-content:space-between;padding:0 10px 10px}
 .lights i{width:14px;height:14px;border-radius:50%;background:#555;transition:background .15s,box-shadow .15s}
 .lights i.lit{background:var(--c);box-shadow:0 0 12px var(--c)}
-#msg{max-width:30em;margin:0;text-align:center;font-size:clamp(15px,min(4.2vw,2.4vh),19px);background:var(--cream);color:var(--ink);border-radius:14px;padding:12px 18px;box-shadow:0 8px 20px #0005;opacity:0;transform:translateY(10px);transition:opacity .6s .3s,transform .6s .3s}
+#talk{display:grid;grid-template-columns:clamp(84px,27vw,124px) minmax(0,1fr);align-items:end;gap:6px;width:min(560px,100%);position:relative}
+#talk:not(.on){display:none}
+#talk .santa{animation:rise .6s cubic-bezier(.2,1.4,.4,1) both}
+#elf2{position:absolute;right:-6px;bottom:-14px;width:clamp(60px,17vw,80px);opacity:0;transform:translateY(60%) scale(.4) rotate(12deg);transition:transform .45s cubic-bezier(.2,1.4,.4,1),opacity .25s}
+#elf2.on{opacity:1;transform:none}
+#msg{max-width:30em;margin:0;text-align:left;position:relative;font-size:clamp(15px,min(4.2vw,2.4vh),19px);background:var(--cream);color:var(--ink);border-radius:14px;padding:12px 18px;box-shadow:0 8px 20px #0005;opacity:0;transform:translateY(10px);transition:opacity .6s .3s,transform .6s .3s}
 #msg:not(.on){display:none}
 #msg.on{opacity:1;transform:none}
+#msg::before{content:'';position:absolute;left:-10px;bottom:22px;border:10px solid transparent;border-right-color:var(--cream);border-left:0}
 #msg b{display:block;font:700 22px "Mountains of Christmas",serif;color:var(--red);margin-top:4px}
 .case{position:relative}
-#scan{position:absolute;inset:0;border-radius:22px 22px 12px 12px;background:#14040ae8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px}
-#scan.on{display:flex}
-.ring{position:relative;width:min(52%,190px);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #7fe39a;box-shadow:0 0 28px #7fe39a;background:radial-gradient(circle at 50% 38%,#7fe39a55 0 22%,transparent 23%),radial-gradient(ellipse at 50% 100%,#7fe39a55 0 45%,transparent 46%),#0b2a16}
+#scan{position:absolute;inset:0;border-radius:22px 22px 12px 12px;background:#14040ae8;display:none;grid-template-columns:36% 1fr;align-items:end;overflow:hidden}
+#scan.on{display:grid}
+.scol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;align-self:center;padding:10px 10px 10px 0}
+#scan .elf{width:100%;align-self:end;margin-bottom:-6px;animation:rise .5s cubic-bezier(.2,1.4,.4,1) both}
+.ring{position:relative;width:min(88%,180px);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #7fe39a;box-shadow:0 0 28px #7fe39a;background:radial-gradient(circle at 50% 38%,#7fe39a55 0 22%,transparent 23%),radial-gradient(ellipse at 50% 100%,#7fe39a55 0 45%,transparent 46%),#0b2a16}
 .ring video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
 .ring video.off{display:none}
 .beam{position:absolute;left:0;right:0;top:0;height:5px;background:#b9ffcb;box-shadow:0 0 16px 6px #7fe39a;animation:sweep 1.1s ease-in-out infinite alternate}
 @keyframes sweep{to{top:calc(100% - 5px)}}
-#scantxt{margin:0;max-width:90%;text-align:center;min-height:2.6em;font:800 19px Nunito,sans-serif;color:#b9ffcb;letter-spacing:.02em}
+#scantxt{margin:0;max-width:100%;text-align:center;min-height:2.6em;font:800 clamp(14px,3.8vw,18px)/1.25 Nunito,sans-serif;color:#b9ffcb;letter-spacing:.02em}
 @media(prefers-reduced-motion:reduce){.beam{animation:none;top:50%}}
 #result.close{color:var(--gold)}
 #setup{position:fixed;inset:0;z-index:5;background:#000b;display:flex;align-items:flex-end;justify-content:center}
@@ -57,6 +65,21 @@ button:disabled{opacity:.6;cursor:default}
 .sheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-weight:800;border-bottom:1px solid #e6d6b2}
 .sheet input[type=checkbox]{width:26px;height:26px;accent-color:var(--green)}
 .sheet .done{display:block;width:100%;margin-top:20px;background:var(--gold);font-size:18px}
+.char{overflow:visible;display:block}
+.char .head{transform-box:fill-box;transform-origin:50% 90%;animation:bob 2.6s ease-in-out infinite}
+.char.talking .head{animation:chat .5s ease-in-out infinite alternate}
+.char .eye{transform-box:fill-box;transform-origin:center;transition:transform .08s}
+.char.blink .eye{transform:scaleY(.1)}
+.char .mouth{transform-box:fill-box;transform-origin:50% 30%;transform:scaleY(.25)}
+.char .pom{transform-box:view-box;transform-origin:78px 16px;animation:swing 1.8s ease-in-out infinite alternate}
+.char .ear{transform-box:fill-box;animation:wiggle 1.4s ease-in-out infinite alternate}
+.char .ear.l{transform-origin:100% 50%}.char .ear.r{transform-origin:0 50%;animation-delay:-.7s}
+@keyframes bob{50%{transform:translateY(-3px) rotate(-2deg)}}
+@keyframes chat{from{transform:rotate(-3deg)}to{transform:rotate(3deg) translateY(-2px)}}
+@keyframes swing{from{transform:rotate(-8deg)}to{transform:rotate(10deg)}}
+@keyframes wiggle{to{transform:rotate(-12deg)}}
+@keyframes rise{from{transform:translateY(60%);opacity:0}}
+@media(prefers-reduced-motion:reduce){.char .head,.char .pom,.char .ear,#scan .elf,#talk .santa{animation:none}}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:0}
 @media(prefers-reduced-motion:reduce){#snow{display:none}}
 </style>
@@ -84,10 +107,10 @@ button:disabled{opacity:.6;cursor:default}
       <circle cx="200" cy="220" r="18" fill="var(--gold)" stroke="#9a7323" stroke-width="4"/>
       <circle cx="200" cy="220" r="6" fill="#fff8"/>
     </svg>
-    <div id="scan"><div class="ring"><video id="video" playsinline muted autoplay></video><div class="beam"></div></div><p id="scantxt"></p></div>
+    <div id="scan"><div class="elf" data-char="elf"></div><div class="scol"><div class="ring"><video id="video" playsinline muted autoplay></video><div class="beam"></div></div><p id="scantxt"></p></div></div>
   </div>
   <div id="result" aria-live="polite"></div>
-  <p id="msg" aria-live="polite"></p>
+  <div id="talk"><div class="santa" data-char="santa"></div><p id="msg" aria-live="polite"></p><div id="elf2" data-char="elf"></div></div>
   <button id="read" type="button">Read</button>
 </main>
 <div id="setup" hidden>
@@ -145,24 +168,85 @@ button:disabled{opacity:.6;cursor:default}
 
   // Audio: one context for effects and the recorded voices.
   let ac = null, voice = null;
-  const ctx = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} return ac; };
+  let an = null, speaking = null;
+  const ctx = () => {
+    try {
+      if (!ac) {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        an = ac.createAnalyser(); an.fftSize = 512; an.connect(ac.destination);
+      }
+    } catch (_) {}
+    return ac;
+  };
   const buffers = {};
   const load = f => buffers[f] = buffers[f] || fetch(f).then(r => r.arrayBuffer())
     .then(b => new Promise((ok, no) => ctx().decodeAudioData(b, ok, no))).catch(() => null);
   const stopVoice = () => { run++; try { voice?.stop(); } catch (_) {} voice = null; };
   // Resolves true once the line has been heard, false when it could not play.
-  async function play(f) {
+  async function play(f, who) {
     if (!opts.voices) return false;
     const b = await load(f), c = ctx();
     if (!b || !c) return false;
     try { voice?.stop(); } catch (_) {}
     return new Promise(done => {
       const s = c.createBufferSource();
-      s.buffer = b; s.connect(c.destination); s.onended = () => done(true);
-      voice = s; s.start();
-      setTimeout(() => done(true), b.duration * 1000 + 500);
+      const end = () => { if (voice === s) speaking = null; done(true); };
+      s.buffer = b; s.connect(an || c.destination); s.onended = end;
+      voice = s; speaking = who; s.start();
+      setTimeout(end, b.duration * 1000 + 500);
     });
   }
+
+  // Characters: drawn once, mouths follow the loudness of whoever is speaking.
+  const SANTA_SVG = `<svg class="char" viewBox="0 0 120 130" aria-hidden="true"><g class="head">
+    <path d="M28 54 Q34 20 62 15 Q74 13 80 18 Q70 30 92 54 Z" fill="#c4202d"/>
+    <g class="pom"><path d="M74 17 Q92 10 101 26 L95 31 Q88 22 76 26 Z" fill="#c4202d"/><circle cx="100" cy="30" r="8" fill="#fff"/></g>
+    <ellipse cx="60" cy="72" rx="26" ry="24" fill="#f6cfae"/>
+    <circle cx="42" cy="79" r="6" fill="#f29a9a" opacity=".75"/><circle cx="78" cy="79" r="6" fill="#f29a9a" opacity=".75"/>
+    <ellipse class="eye" cx="50" cy="68" rx="3.2" ry="3.8" fill="#2a1a12"/><ellipse class="eye" cx="70" cy="68" rx="3.2" ry="3.8" fill="#2a1a12"/>
+    <path d="M43 61 Q50 56 56 61 M64 61 Q70 56 77 61" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M32 72 Q28 116 60 126 Q92 116 88 72 Q82 94 60 96 Q38 94 32 72 Z" fill="#fff"/>
+    <ellipse class="mouth" cx="60" cy="92" rx="7" ry="6" fill="#7a1f24"/>
+    <path d="M60 84 Q50 77 40 86 Q49 92 60 88 Q71 92 80 86 Q70 77 60 84 Z" fill="#fff" stroke="#e7dccb"/>
+    <circle cx="60" cy="80" r="5" fill="#ec9f86"/>
+    <rect x="25" y="48" width="70" height="13" rx="6.5" fill="#fff"/>
+  </g></svg>`;
+  const ELF_SVG = `<svg class="char" viewBox="0 0 120 130" aria-hidden="true"><g class="head">
+    <path class="ear l" d="M36 78 L8 62 Q14 80 38 90 Z" fill="#f1bf9a"/><path class="ear r" d="M84 78 L112 62 Q106 80 82 90 Z" fill="#f1bf9a"/>
+    <ellipse cx="60" cy="84" rx="26" ry="27" fill="#f6cfae"/>
+    <circle cx="44" cy="93" r="5" fill="#f29a9a" opacity=".75"/><circle cx="76" cy="93" r="5" fill="#f29a9a" opacity=".75"/>
+    <g fill="#c98a5e"><circle cx="47" cy="88" r="1.2"/><circle cx="51" cy="91" r="1.2"/><circle cx="73" cy="88" r="1.2"/><circle cx="69" cy="91" r="1.2"/></g>
+    <g class="eye"><ellipse cx="51" cy="81" rx="3.8" ry="4.6" fill="#2a1a12"/><circle cx="52.4" cy="79.4" r="1.3" fill="#fff"/></g>
+    <g class="eye"><ellipse cx="69" cy="81" rx="3.8" ry="4.6" fill="#2a1a12"/><circle cx="70.4" cy="79.4" r="1.3" fill="#fff"/></g>
+    <path d="M46 73 Q51 70 56 73 M64 73 Q69 70 74 73" stroke="#8a5a36" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <ellipse class="mouth" cx="60" cy="99" rx="8" ry="6" fill="#7a1f24"/>
+    <path d="M33 68 Q38 28 62 16 Q76 10 90 8 Q78 22 80 38 Q84 54 88 68 Z" fill="#1f7a3a"/>
+    <g class="pom"><circle cx="90" cy="9" r="6" fill="#e8b74a"/></g>
+    <rect x="30" y="62" width="60" height="10" rx="5" fill="#c4202d"/>
+  </g></svg>`;
+  document.querySelectorAll('[data-char]').forEach(el => { el.innerHTML = el.dataset.char === 'santa' ? SANTA_SVG : ELF_SVG; });
+  const chars = [...document.querySelectorAll('[data-char]')].map(el => ({who: el.dataset.char, svg: el.firstElementChild, mouth: el.querySelector('.mouth')}));
+  const wave = new Uint8Array(256);
+  let open = 0;
+  (function lips() {
+    let level = 0;
+    if (speaking && an) {
+      an.getByteTimeDomainData(wave);
+      let sum = 0;
+      for (const v of wave) sum += ((v - 128) / 128) ** 2;
+      level = Math.min(1, Math.sqrt(sum / wave.length) * 6);
+    }
+    open += (level - open) * .45;
+    for (const c of chars) {
+      const on = c.who === speaking;
+      c.mouth.style.transform = `scaleY(${on ? .25 + open * 1.1 : .25})`;
+      c.svg.classList.toggle('talking', on);
+    }
+    requestAnimationFrame(lips);
+  })();
+  setInterval(() => chars.forEach(c => {
+    if (Math.random() < .6) setTimeout(() => { c.svg.classList.add('blink'); setTimeout(() => c.svg.classList.remove('blink'), 140); }, Math.random() * 1500);
+  }), 3200);
   const left = sleepsLeft();
   [LINES.elf, LINES.elf_seen, LINES.elf_end, LINES.elf_already, ...Object.values(LINES.banter),
    ...Object.values(left === 1 ? LINES.eve : LINES.santa)].flat().forEach(l => load(l.f));
@@ -216,13 +300,13 @@ button:disabled{opacity:.6;cursor:default}
     };
     requestAnimationFrame(step);
   }
-  const clearShown = () => { result.className = ''; result.textContent = ''; msg.className = ''; msg.textContent = ''; };
+  const clearShown = () => { result.className = ''; result.textContent = ''; msg.className = ''; msg.textContent = ''; $('talk').classList.remove('on'); $('elf2').classList.remove('on'); };
   function show(kind, text) {
     result.textContent = {good: 'Good!', bad: 'Bad!', close: 'Too close to call!'}[kind];
     result.className = 'on ' + kind;
     msg.textContent = text;
     msg.append(Object.assign(document.createElement('b'), {textContent: 'Love, Santa'}));
-    msg.className = 'on';
+    msg.className = 'on'; $('talk').classList.add('on');
     bulbs.forEach((b, k) => b.classList.toggle('lit', kind === 'good' || (kind === 'close' && k % 2 === 0)));
   }
 
@@ -242,7 +326,7 @@ button:disabled{opacity:.6;cursor:default}
     const line = any(LINES.elf_already);
     scanTxt.textContent = line.t;
     video.classList.add('off'); scanEl.classList.add('on');
-    play(line.f).then(async ok => {
+    play(line.f, 'elf').then(async ok => {
       if (!ok) await wait(2200);
       await wait(300);
       scanEl.classList.remove('on');
@@ -263,7 +347,7 @@ button:disabled{opacity:.6;cursor:default}
     await wait(600);
     for (const l of [...shuffle(LINES.elf).slice(0, 2), any(LINES.elf_seen), any(LINES.elf_end)]) {
       scanTxt.textContent = l.t;
-      if (!(await play(l.f))) await wait(1500);
+      if (!(await play(l.f, 'elf'))) await wait(1500);
       await wait(250);
     }
     const rest = 5000 - (performance.now() - t0);
@@ -308,11 +392,17 @@ button:disabled{opacity:.6;cursor:default}
     reading = false; btn.disabled = false; snowTo = kind === 'good' ? 2.5 : 1;
     const me = ++run;
     await wait(1100);
-    for (const p of [...parts, any(LINES.banter[kind])]) {
+    for (const p of parts) {
       if (me !== run) return;
-      await play(p.f);
+      await play(p.f, 'santa');
       await wait(250);
     }
+    if (me !== run) return;
+    $('elf2').classList.add('on');
+    await wait(450);
+    if (me === run) await play(any(LINES.banter[kind]).f, 'elf');
+    await wait(900);
+    $('elf2').classList.remove('on');
     snowTo = 1;
   }
 
