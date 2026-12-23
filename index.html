@@ -585,21 +585,40 @@ button:disabled{opacity:.6;cursor:default}
     startRead();
   }
 
+  const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+  // The needle's path: big swings that shrink with stutters and twitches between them, then sometimes a fake
+  // settle on the wrong side before it lurches to the real answer.
+  function path() {
+    const sg = Math.sign(target), moves = [];
+    let side = angle > 0 ? -1 : 1, amp = MAX + 12;
+    const swings = 6 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < swings; i++) {
+      if (Math.random() < .3) moves.push({to: side * rnd(8, 30), ms: rnd(160, 300)});
+      moves.push({to: side * amp, ms: rnd(260, 700), hold: Math.random() < .25 ? rnd(150, 450) : 0});
+      if (Math.random() < .35) moves.push({to: side * (amp - rnd(6, 16)), ms: rnd(70, 130), beep: 0});
+      side = Math.random() < .15 ? side : -side;
+      amp = Math.max(24, amp - rnd(2, 12));
+    }
+    const fake = sg ? -sg : (Math.random() < .5 ? 1 : -1);
+    if (Math.random() < .4) {
+      moves.push({to: fake * rnd(50, MAX), ms: 900, hold: rnd(900, 1500), beep: 1});
+      for (let k = 0; k < 3; k++) moves.push({to: fake * rnd(40, MAX), ms: 60, beep: 0});
+    } else moves.push({to: sg ? -sg * 22 : side * 26, ms: 900});
+    moves.push({to: sg ? target + sg * 8 : -fake * 10, ms: rnd(700, 1300)});
+    moves.push({to: target, ms: 500});
+    return moves;
+  }
+
   function startRead() {
     reading = true; started = true; btn.disabled = true; snowTo = 5;
-    const amps = [MAX + 12, MAX + 8, MAX + 2, 58, 48, 36];
-    let i = 0, side = angle > 0 ? -1 : 1;
+    const moves = path();
+    let i = 0;
     const next = () => {
+      if (i === moves.length) return finish();
+      const m = moves[i];
       bulbs.forEach((b, k) => b.classList.toggle('lit', (k + i) % 2 === 0));
-      const sg = Math.sign(target);
-      let to, ms;
-      if (i < amps.length) { to = side * amps[i]; side = -side; ms = 520 + i * 70; }
-      else if (i === amps.length) { to = sg ? -sg * 22 : side * 26; ms = 900; }
-      else if (i === amps.length + 1) { to = sg ? target + sg * 8 : side * 10; ms = 1300; }
-      else if (i === amps.length + 2) { to = target; ms = 500; }
-      else return finish();
-      sound(i > amps.length ? 520 : 880, .06);
-      i++; glide(angle, to, ms, next);
+      if (m.beep !== 0) sound(i >= moves.length - 3 || m.beep ? 520 : 880, .06);
+      i++; glide(angle, m.to, m.ms, () => m.hold ? setTimeout(next, m.hold) : next());
     };
     next();
   }
