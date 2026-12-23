@@ -65,6 +65,15 @@ button:disabled{opacity:.6;cursor:default}
 .sheet button:active{transform:none}
 .sheet label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;font-weight:800;border-bottom:1px solid #e6d6b2}
 .sheet input[type=checkbox]{width:26px;height:26px;accent-color:var(--green)}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;border-bottom:1px solid #e6d6b2;font-weight:800}
+.prow small{font-weight:700;color:#3d8a52;margin-left:8px}
+.prow .row{flex-wrap:nowrap}
+#enrol{position:fixed;inset:0;z-index:6;background:#14040af2;display:flex;align-items:center;justify-content:center}
+#enrol[hidden]{display:none}
+.ebox{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(320px,90vw)}
+.ebox .ring{width:min(70vw,260px)}
+#etxt{margin:0;min-height:2.6em;text-align:center;font:800 18px/1.3 Nunito,sans-serif;color:#b9ffcb}
+#enrol button{font:800 16px Nunito,sans-serif;padding:10px 22px;border-radius:999px;border:0;background:#efe2c2;color:var(--ink)}
 .sheet .done{display:block;width:100%;margin-top:20px;background:var(--gold);font-size:18px}
 .char{overflow:visible;display:block}
 .char .head{transform-box:fill-box;transform-origin:50% 90%;animation:bob 2.6s ease-in-out infinite}
@@ -127,12 +136,16 @@ button:disabled{opacity:.6;cursor:default}
     <label>Spot faces (on the phone, nothing is sent) <input type="checkbox" id="opt-faces"></label>
     <label>Voices <input type="checkbox" id="opt-voices"></label>
     <label>One reading a day <input type="checkbox" id="opt-lock"></label>
+    <h3>Family faces</h3>
+    <p>Add each face so Jingle knows who's who. They stay on this phone.</p>
+    <div id="people"></div>
     <div class="row" style="margin-top:12px"><button type="button" id="clear-day">Clear today's reading</button></div>
     <p id="day-state"></p>
     <p>Names and lines are recorded; ask Claude to change them.</p>
     <button type="button" class="done" id="setup-done">Done</button>
   </div>
 </div>
+<div id="enrol" hidden><div class="ebox"><div class="ring"><video id="evideo" playsinline muted autoplay></video></div><p id="etxt" aria-live="polite"></p><button type="button" id="ecancel">Cancel</button></div></div>
 <script src="lines.js"></script>
 <script>
 {
@@ -339,46 +352,128 @@ button:disabled{opacity:.6;cursor:default}
     });
   }
 
-  // Faces: MediaPipe's face detector runs on the phone, so the video never leaves it.
-  const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
-  let detector = null;
-  const loadDetector = () => detector = detector || import(VISION + '/vision_bundle.mjs').then(async v => {
-    const files = await v.FilesetResolver.forVisionTasks(VISION + '/wasm');
-    const make = delegate => v.FaceDetector.createFromOptions(files, {
-      baseOptions: {modelAssetPath: 'models/face.tflite', delegate}, runningMode: 'VIDEO', minDetectionConfidence: .6});
-    try { return await make('GPU'); } catch (_) { return make('CPU'); }
+  // Vision runs on the phone, so the video never leaves it. MediaPipe finds faces and pets; Human reads a
+  // face's age and likeness, which is matched against the faces added on the grown-ups screen.
+  const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+  const HU = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6';
+  const PEOPLE = LINES.people, KID = 0, BABY = PEOPLE.findIndex(p => p.baby);
+  let vision = null, reader = null;
+  const loadVision = () => vision = vision || import(MP + '/vision_bundle.mjs').then(async v => {
+    const files = await v.FilesetResolver.forVisionTasks(MP + '/wasm');
+    const make = async (task, path, extra) => {
+      const o = delegate => ({baseOptions: {modelAssetPath: path, delegate}, runningMode: 'VIDEO', ...extra});
+      try { return await task.createFromOptions(files, o('GPU')); } catch (_) { return task.createFromOptions(files, o('CPU')); }
+    };
+    // The pet model tells dogs from cats poorly, so either one is the dog.
+    const vis = {faces: await make(v.FaceDetector, 'models/face.tflite', {minDetectionConfidence: .6}),
+                 pets: await make(v.ObjectDetector, 'models/objects.tflite', {scoreThreshold: .4, maxResults: 3, categoryAllowlist: ['dog', 'cat']})};
+    // The first run sets up the GPU and stalls the page, so it happens here rather than mid-scan.
+    const blank = document.createElement('canvas'); blank.width = blank.height = 64;
+    vis.faces.detectForVideo(blank, performance.now()); vis.pets.detectForVideo(blank, performance.now());
+    return vis;
   }).catch(() => null);
-  if (opts.camera && opts.faces) (window.requestIdleCallback || setTimeout)(loadDetector);
+  const loadReader = () => reader = reader || import(HU + '/dist/human.esm.js').then(async m => {
+    const h = new m.Human({modelBasePath: HU + '/models/', backend: 'webgl', debug: false, cacheSensitivity: 0,
+      face: {enabled: true, detector: {rotation: false, maxDetected: 1, minConfidence: .3, skipFrames: 0, skipTime: 0},
+        mesh: {enabled: false}, iris: {enabled: false}, emotion: {enabled: false}, antispoof: {enabled: false},
+        liveness: {enabled: false}, description: {enabled: true, skipFrames: 0, skipTime: 0}},
+      body: {enabled: false}, hand: {enabled: false}, object: {enabled: false}, gesture: {enabled: false}, segmentation: {enabled: false},
+      warmup: 'face'});
+    await h.load();
+    await h.warmup();
+    return h;
+  }).catch(() => null);
+  const warm = () => { if (opts.camera && opts.faces) { loadVision(); loadReader(); } };
+  (window.requestIdleCallback || setTimeout)(warm);
 
-  // Watches the video during a scan. count is the face count most recent frames agree on (-1 until the
-  // detector runs), since when it last changed, close whether the biggest face fills the frame.
-  function watchFaces() {
-    const cv = $('faces'), g = cv.getContext('2d'), hist = [];
-    const w = {count: -1, since: performance.now(), close: false, found: false, on: true};
-    let det = null, at = 0;
+  // Added faces: {p<n>: [embedding, ...]}, kept in this browser only.
+  const known = () => store.get('faces', {});
+  const anyKnown = () => Object.keys(known()).length > 0;
+  const crop = document.createElement('canvas');
+  // Reads the face in box b (video pixels): {age, who}, who a PEOPLE index or -1.
+  async function readFace(h, b, src = video) {
+    const pad = Math.max(b.width, b.height) * .45, x = Math.max(0, b.originX - pad), y = Math.max(0, b.originY - pad);
+    const w = Math.min(src.videoWidth - x, b.width + 2 * pad), hh = Math.min(src.videoHeight - y, b.height + 2 * pad);
+    crop.width = 256; crop.height = Math.round(256 * hh / w);
+    crop.getContext('2d').drawImage(src, x, y, w, hh, 0, 0, crop.width, crop.height);
+    const f = (await h.detect(crop)).face[0];
+    if (!f || !f.embedding?.length) return null;
+    let who = -1, best = .55;
+    for (const [k, list] of Object.entries(known()))
+      for (const e of list) { const s = h.match.similarity(f.embedding, e); if (s > best) { best = s; who = Number(k.slice(1)); } }
+    return {age: f.age, who, embedding: f.embedding};
+  }
+
+  // Watches the video during a scan. count is the face count most recent frames agree on (-1 until vision
+  // runs), since when it last changed, close whether the biggest face fills the frame, pet whether a dog is
+  // in shot, and who the ids seen in two of the last three reads: a PEOPLE index, 'baby' or 'adult'.
+  function watch() {
+    const cv = $('faces'), g = cv.getContext('2d'), hist = [], pets = [], reads = [];
+    const w = {count: -1, since: performance.now(), close: false, found: false, pet: false, who: new Set(), main: null, reads: 0, on: true};
+    let vis = null, rd = null, at = 0, petAt = 0, reading = false, tags = [], petBoxes = [];
+    const idOf = r => r.who >= 0 ? r.who : r.age < 5 ? 'baby' : 'adult';
+    const read = async faces => {
+      reading = true;
+      try {
+        const got = [];
+        for (const b of faces.slice(0, 4)) { const r = await readFace(rd, b); if (r) got.push({b, id: idOf(r)}); }
+        tags = got;
+        reads.push(got.map(t => t.id)); if (reads.length > 3) reads.shift();
+        const seen = {};
+        reads.forEach(r => new Set(r).forEach(id => seen[id] = (seen[id] || 0) + 1));
+        w.who = new Set(Object.keys(seen).filter(id => seen[id] >= Math.min(2, reads.length)).map(id => isNaN(id) ? id : Number(id)));
+        w.main = got[0]?.id ?? null; w.reads++;
+      } catch (_) {}
+      reading = false;
+    };
+    const near = b => {
+      const cx = b.originX + b.width / 2, cy = b.originY + b.height / 2;
+      return tags.find(t => Math.hypot(t.b.originX + t.b.width / 2 - cx, t.b.originY + t.b.height / 2 - cy) < b.width * .6);
+    };
     const frame = () => {
       if (!w.on) return;
       requestAnimationFrame(frame);
       const now = performance.now();
-      if (!det || video.readyState < 2 || now - at < 110) return;
+      if (!vis || video.readyState < 2 || now - at < 110) return;
       at = now;
       let faces = [];
-      try { faces = det.detectForVideo(video, now).detections.map(d => d.boundingBox); } catch (_) { return; }
+      try { faces = vis.faces.detectForVideo(video, now).detections.map(d => d.boundingBox); } catch (_) { return; }
+      if (now - petAt > 500) {
+        petAt = now;
+        try { petBoxes = vis.pets.detectForVideo(video, now).detections.map(d => d.boundingBox); } catch (_) { petBoxes = []; }
+        pets.push(petBoxes.length > 0); if (pets.length > 6) pets.shift();
+        w.pet = pets.filter(Boolean).length >= 3;
+      }
+      faces.sort((a, b) => b.width * b.height - a.width * a.height);
+      // The child is the main face when recognised, otherwise the biggest.
+      const kid = faces.findIndex(b => near(b)?.id === KID);
+      if (kid > 0) faces.unshift(...faces.splice(kid, 1));
+      if (rd && !reading && faces.length && (!w.reads || now - (w.readAt || 0) > 700)) { w.readAt = now; read(faces); }
       const vw = video.videoWidth, vh = video.videoHeight, W = cv.clientWidth, H = cv.clientHeight, r = devicePixelRatio || 1;
       if (cv.width !== Math.round(W * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
-      faces.sort((a, b) => b.width * b.height - a.width * a.height);
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
       const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
-      faces.forEach((b, i) => {
+      const box = (b, colour, label) => {
         // The video is shown mirrored, so the boxes are too.
         const x = W - (ox + (b.originX + b.width) * k), y = oy + b.originY * k, bw = b.width * k, bh = b.height * k, c = Math.min(bw, bh) / 4;
-        g.strokeStyle = i ? '#ffd24a' : '#b9ffcb'; g.lineWidth = 3; g.shadowColor = g.strokeStyle; g.shadowBlur = 8;
+        g.strokeStyle = g.shadowColor = colour; g.lineWidth = 3; g.shadowBlur = 8;
         g.beginPath();
         for (const [px, py, dx, dy] of [[x, y, 1, 1], [x + bw, y, -1, 1], [x, y + bh, 1, -1], [x + bw, y + bh, -1, -1]])
           { g.moveTo(px + dx * c, py); g.lineTo(px, py); g.lineTo(px, py + dy * c); }
         g.stroke();
-        if (i) { g.fillStyle = '#ffd24a'; g.font = `800 ${Math.max(14, bh / 2.4)}px Nunito,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x + bw / 2, y + bh / 2); }
+        if (label) {
+          g.shadowBlur = 0; g.font = '800 12px Nunito,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+          const tw = g.measureText(label).width + 10, lx = Math.min(W - tw / 2 - 2, Math.max(tw / 2 + 2, x + bw / 2)), ly = Math.max(16, y - 3);
+          g.fillStyle = '#14040acc'; g.fillRect(lx - tw / 2, ly - 15, tw, 16);
+          g.fillStyle = colour; g.fillText(label, lx, ly);
+        }
+      };
+      faces.forEach((b, i) => {
+        const id = near(b)?.id;
+        const label = typeof id === 'number' ? PEOPLE[id].label : id === 'baby' ? 'Baby?' : i ? '?' : '';
+        box(b, i ? '#ffd24a' : '#b9ffcb', label);
       });
+      if (w.pet) petBoxes.forEach(b => box(b, '#e0a96d', 'Woof?'));
       hist.push({n: faces.length, close: !!faces[0] && faces[0].width / Math.min(vw, vh) > .62});
       if (hist.length > 8) hist.shift();
       const tally = {};
@@ -388,24 +483,86 @@ button:disabled{opacity:.6;cursor:default}
       w.close = hist.filter(h => h.close).length >= 5;
       if (n > 0) w.found = true;
     };
-    w.start = d => { det = d; if (d) frame(); };
+    w.start = (v, h) => { vis = v; rd = h; if (v) frame(); };
+    w.reader = h => { rd = h; };
     w.stop = () => { w.on = false; g.clearRect(0, 0, cv.width, cv.height); };
     return w;
   }
 
-  // The elf answers what the camera sees, at most twice for each thing, and waits for it to be sorted out.
-  async function react(w, said, pool) {
-    for (let k = 0; k < 3; k++) {
+  // The elf answers what the camera sees, then waits a moment for it to be sorted out. Each person is
+  // greeted once, each other thing said at most twice, five reactions at most in a scan.
+  async function react(w, s) {
+    for (let k = 0; k < 3 && s.total < 5; k++) {
       const held = performance.now() - w.since;
-      const kind = w.count > 1 && held > 600 ? 'crowd' : w.count === 0 && w.found && held > 1000 ? 'gone' : w.close ? 'close' : null;
-      if (!kind || said[kind] >= 2) return;
-      const l = pool[kind][said[kind]++];
-      scanTxt.textContent = l.t;
-      if (!(await play(l.f, 'elf'))) await wait(1500);
+      const others = [...w.who].filter(id => id !== w.main && id !== KID);
+      let kind = null, line = null;
+      if (w.pet && s.pet < 2) { kind = 'pet'; line = s.pool.pet[s.pet++]; }
+      else if (w.count === 1 && typeof w.main === 'number' && w.main !== KID && w.who.size === 1 && known()['p' + KID] && !s.notHim) {
+        kind = 'nothim'; s.notHim = true; line = any(LINES.not_him);
+      } else if (w.count > 1 && held > 600) {
+        // Wait for a read or two before guessing who it is.
+        if (reader && !w.reads && held < 2500) return;
+        const person = others.find(id => typeof id === 'number' && !s.greeted.has(id));
+        const baby = others.includes('baby') && BABY >= 0 && !s.greeted.has(BABY) && !known()['p' + BABY];
+        if (person !== undefined || baby) {
+          const p = person !== undefined ? person : BABY;
+          s.greeted.add(p); kind = 'person'; line = any(PEOPLE[p].lines);
+        } else if (s.crowd < 2) kind = 'crowd', line = s.pool.crowd[s.crowd++];
+      } else if (w.count === 0 && w.found && held > 1000 && s.gone < 2) { kind = 'gone'; line = s.pool.gone[s.gone++]; }
+      else if (w.close && s.close < 2) { kind = 'close'; line = s.pool.close[s.close++]; }
+      if (!line) return;
+      s.total++;
+      scanTxt.textContent = line.t;
+      if (!(await play(line.f, 'elf'))) await wait(1500);
       const t0 = performance.now();
-      while (performance.now() - t0 < 2500 && (kind === 'crowd' ? w.count > 1 : kind === 'gone' ? w.count === 0 : w.close)) await wait(150);
+      const stuck = {pet: () => w.pet, person: () => w.count > 1, crowd: () => w.count > 1, nothim: () => false,
+                     gone: () => w.count === 0, close: () => w.close}[kind];
+      while (performance.now() - t0 < 2500 && stuck()) await wait(150);
+      await wait(500);
     }
   }
+
+  // Adding a face: six reads of one face, a moment apart.
+  let enrolling = null;
+  async function enrol(i) {
+    const job = enrolling = {on: true, stop() {}};
+    const ev = $('evideo'), txt = $('etxt'), name = PEOPLE[i].label;
+    $('enrol').hidden = false; txt.textContent = 'Starting the camera...';
+    let stream = null;
+    try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false}); }
+    catch (_) { txt.textContent = "The camera isn't available."; return; }
+    if (!job.on) return stream.getTracks().forEach(t => t.stop());
+    ev.srcObject = stream; ev.play().catch(() => {});
+    job.stop = () => { stream.getTracks().forEach(t => t.stop()); ev.srcObject = null; };
+    txt.textContent = 'Getting the scanner ready...';
+    const [v, h] = await Promise.all([loadVision(), loadReader()]);
+    if (!job.on) return;
+    if (!v || !h) { txt.textContent = "The face scanner couldn't load. Check the internet and try again."; return job.stop(); }
+    const got = [];
+    while (job.on && got.length < 6) {
+      await wait(350);
+      if (ev.readyState < 2) continue;
+      let faces = [];
+      try { faces = v.faces.detectForVideo(ev, performance.now()).detections.map(d => d.boundingBox); } catch (_) {}
+      if (faces.length !== 1) { txt.textContent = faces.length ? 'Just one face, please.' : `Look at the camera, ${name}.`; continue; }
+      const r = await readFace(h, faces[0], ev);
+      if (!r || !job.on) continue;
+      got.push(r.embedding.map(x => Math.round(x * 1000) / 1000));
+      txt.textContent = `Got ${got.length} of 6. Turn your head a little.`;
+    }
+    job.stop();
+    if (!job.on) return;
+    const all = known(); all['p' + i] = got; store.set('faces', all);
+    txt.textContent = `Saved. Jingle knows ${name} now.`;
+    await wait(1400);
+    if (enrolling === job) { $('enrol').hidden = true; renderSetup(); }
+  }
+  $('ecancel').addEventListener('click', () => { if (enrolling) { enrolling.on = false; enrolling.stop(); } $('enrol').hidden = true; renderSetup(); });
+  $('people').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.add) return enrol(Number(b.dataset.add));
+    const all = known(); delete all['p' + b.dataset.forget]; store.set('faces', all); renderSetup();
+  });
 
   async function scan(stream) {
     video.classList.toggle('off', !stream);
@@ -413,18 +570,23 @@ button:disabled{opacity:.6;cursor:default}
     scanTxt.textContent = 'Scanning...';
     scanEl.classList.add('on');
     const beeps = setInterval(() => sound(1500, .03, 'sine', .03), 280);
-    const t0 = performance.now();
-    const w = watchFaces(), said = {crowd: 0, gone: 0, close: 0};
-    const pool = {crowd: shuffle(LINES.elf_crowd), gone: shuffle(LINES.elf_gone), close: shuffle(LINES.elf_close)};
-    if (stream && opts.faces) loadDetector().then(d => w.start(d));
+    const t0 = performance.now(), looking = stream && opts.faces;
+    const w = watch(), s = {pet: 0, crowd: 0, gone: 0, close: 0, total: 0, greeted: new Set(), notHim: false, pool: {
+      pet: shuffle(LINES.elf_dog), gone: shuffle(LINES.elf_gone), close: shuffle(LINES.elf_close),
+      crowd: shuffle(anyKnown() ? LINES.elf_crowd : [...LINES.elf_crowd, ...LINES.elf_crowd_guess])}};
+    if (looking) { loadVision().then(v => w.start(v, null)); loadReader().then(h => w.reader(h)); }
     await wait(600);
-    // Give the scanner a moment to find a face before the elf starts.
-    for (let t = 0; t < 25 && w.count <= 0 && stream && opts.faces; t++) await wait(100);
+    // Give the scanner a moment to find a face, and to know it, before the elf starts.
+    for (let t = 0; t < 25 && looking && w.count <= 0; t++) await wait(100);
+    if (looking && known()['p' + KID]) {
+      for (let t = 0; t < 20 && w.count > 0 && !w.reads; t++) await wait(100);
+      if (w.main === KID) { const l = any(PEOPLE[KID].lines); scanTxt.textContent = l.t; if (!(await play(l.f, 'elf'))) await wait(1500); await wait(600); }
+    }
     for (const l of [...shuffle(LINES.elf).slice(0, 2), any(LINES.elf_seen), any(LINES.elf_end)]) {
-      await react(w, said, pool);
+      await react(w, s);
       scanTxt.textContent = l.t;
       if (!(await play(l.f, 'elf'))) await wait(1500);
-      await wait(250);
+      await wait(650);
     }
     const rest = 5000 - (performance.now() - t0);
     if (rest > 0) await wait(rest);
@@ -471,11 +633,11 @@ button:disabled{opacity:.6;cursor:default}
     for (const p of parts) {
       if (me !== run) return;
       await play(p.f, 'santa');
-      await wait(250);
+      await wait(700);
     }
     if (me !== run) return;
     $('elf2').classList.add('on');
-    await wait(450);
+    await wait(800);
     if (me === run) await play(any(LINES.banter[kind]).f, 'elf');
     await wait(900);
     $('elf2').classList.remove('on');
@@ -515,6 +677,10 @@ button:disabled{opacity:.6;cursor:default}
       '<p class="sub">Good things</p>' + rs.filter(([, r]) => r.kind === 'good').map(chip).join('') +
       '<p class="sub">To work on</p>' + rs.filter(([, r]) => r.kind === 'work').map(chip).join('');
     for (const k of ['camera', 'faces', 'voices', 'lock']) $('opt-' + k).checked = opts[k];
+    const kf = known();
+    $('people').innerHTML = PEOPLE.map((p, i) => `<div class="prow"><span>${esc(p.label)}${kf['p' + i] ? '<small>Added</small>' : ''}</span><span class="row">` +
+      `<button type="button" data-add="${i}">${kf['p' + i] ? 'Again' : 'Add face'}</button>` +
+      (kf['p' + i] ? `<button type="button" data-forget="${i}">Forget</button>` : '') + '</span></div>').join('');
     const last = store.get('last', null);
     $('day-state').textContent = last && last.day === today()
       ? `Read today: ${({good: 'Good', bad: 'Bad', close: 'Too close'})[kindOf(last.target)]}.` + (opts.lock ? ' Read again shows the same answer.' : '')
