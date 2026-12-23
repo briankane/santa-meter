@@ -453,7 +453,7 @@ button:disabled{opacity:.6;cursor:default}
       if (cv.width !== Math.round(W * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
       g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
       const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
-      const box = (b, colour, label) => {
+      const box = (b, colour) => {
         // The video is shown mirrored, so the boxes are too.
         const x = W - (ox + (b.originX + b.width) * k), y = oy + b.originY * k, bw = b.width * k, bh = b.height * k, c = Math.min(bw, bh) / 4;
         g.strokeStyle = g.shadowColor = colour; g.lineWidth = 3; g.shadowBlur = 8;
@@ -461,19 +461,9 @@ button:disabled{opacity:.6;cursor:default}
         for (const [px, py, dx, dy] of [[x, y, 1, 1], [x + bw, y, -1, 1], [x, y + bh, 1, -1], [x + bw, y + bh, -1, -1]])
           { g.moveTo(px + dx * c, py); g.lineTo(px, py); g.lineTo(px, py + dy * c); }
         g.stroke();
-        if (label) {
-          g.shadowBlur = 0; g.font = '800 12px Nunito,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-          const tw = g.measureText(label).width + 10, lx = Math.min(W - tw / 2 - 2, Math.max(tw / 2 + 2, x + bw / 2)), ly = Math.max(16, y - 3);
-          g.fillStyle = '#14040acc'; g.fillRect(lx - tw / 2, ly - 15, tw, 16);
-          g.fillStyle = colour; g.fillText(label, lx, ly);
-        }
       };
-      faces.forEach((b, i) => {
-        const id = near(b)?.id;
-        const label = typeof id === 'number' ? PEOPLE[id].label : id === 'baby' ? 'Baby?' : i ? '?' : '';
-        box(b, i ? '#ffd24a' : '#b9ffcb', label);
-      });
-      if (w.pet) petBoxes.forEach(b => box(b, '#e0a96d', 'Woof?'));
+      faces.forEach((b, i) => box(b, i ? '#ffd24a' : '#b9ffcb'));
+      if (w.pet) petBoxes.forEach(b => box(b, '#e0a96d'));
       hist.push({n: faces.length, close: !!faces[0] && faces[0].width / Math.min(vw, vh) > .62});
       if (hist.length > 8) hist.shift();
       const tally = {};
