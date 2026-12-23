@@ -44,6 +44,7 @@ button:disabled{opacity:.6;cursor:default}
 .ring{position:relative;width:min(88%,180px);aspect-ratio:1;border-radius:50%;overflow:hidden;border:4px solid #7fe39a;box-shadow:0 0 28px #7fe39a;background:radial-gradient(circle at 50% 38%,#7fe39a55 0 22%,transparent 23%),radial-gradient(ellipse at 50% 100%,#7fe39a55 0 45%,transparent 46%),#0b2a16}
 .ring video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
 .ring video.off{display:none}
+.ring canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .beam{position:absolute;left:0;right:0;top:0;height:5px;background:#b9ffcb;box-shadow:0 0 16px 6px #7fe39a;animation:sweep 1.1s ease-in-out infinite alternate}
 @keyframes sweep{to{top:calc(100% - 5px)}}
 #scantxt{margin:0;max-width:100%;text-align:center;min-height:2.6em;font:800 clamp(14px,3.8vw,18px)/1.25 Nunito,sans-serif;color:#b9ffcb;letter-spacing:.02em}
@@ -107,7 +108,7 @@ button:disabled{opacity:.6;cursor:default}
       <circle cx="200" cy="220" r="18" fill="var(--gold)" stroke="#9a7323" stroke-width="4"/>
       <circle cx="200" cy="220" r="6" fill="#fff8"/>
     </svg>
-    <div id="scan"><div class="elf" data-char="elf"></div><div class="scol"><div class="ring"><video id="video" playsinline muted autoplay></video><div class="beam"></div></div><p id="scantxt"></p></div></div>
+    <div id="scan"><div class="elf" data-char="elf"></div><div class="scol"><div class="ring"><video id="video" playsinline muted autoplay></video><canvas id="faces"></canvas><div class="beam"></div></div><p id="scantxt"></p></div></div>
   </div>
   <div id="result" aria-live="polite"></div>
   <div id="talk"><div class="santa" data-char="santa"></div><p id="msg" aria-live="polite"></p><div id="elf2" data-char="elf"></div></div>
@@ -123,6 +124,7 @@ button:disabled{opacity:.6;cursor:default}
     <div class="row" id="reasons"></div>
     <h3>Settings</h3>
     <label>Camera scan <input type="checkbox" id="opt-camera"></label>
+    <label>Spot faces (on the phone, nothing is sent) <input type="checkbox" id="opt-faces"></label>
     <label>Voices <input type="checkbox" id="opt-voices"></label>
     <label>One reading a day <input type="checkbox" id="opt-lock"></label>
     <div class="row" style="margin-top:12px"><button type="button" id="clear-day">Clear today's reading</button></div>
@@ -154,7 +156,7 @@ button:disabled{opacity:.6;cursor:default}
     get(k, d) { try { return JSON.parse(localStorage.getItem('santa-meter-' + k)) ?? d; } catch (_) { return d; } },
     set(k, v) { try { localStorage.setItem('santa-meter-' + k, JSON.stringify(v)); } catch (_) {} },
   };
-  const opts = Object.assign({camera: true, voices: true, lock: true}, store.get('settings', {}));
+  const opts = Object.assign({camera: true, faces: true, voices: true, lock: true}, store.get('settings', {}));
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const sleepsLeft = () => {
     const d = new Date(), t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -248,7 +250,7 @@ button:disabled{opacity:.6;cursor:default}
     if (Math.random() < .6) setTimeout(() => { c.svg.classList.add('blink'); setTimeout(() => c.svg.classList.remove('blink'), 140); }, Math.random() * 1500);
   }), 3200);
   const left = sleepsLeft();
-  [LINES.elf, LINES.elf_seen, LINES.elf_end, LINES.elf_already, ...Object.values(LINES.banter),
+  [LINES.elf, LINES.elf_seen, LINES.elf_end, LINES.elf_already, LINES.elf_crowd, LINES.elf_gone, LINES.elf_close, ...Object.values(LINES.banter),
    ...Object.values(left === 1 ? LINES.eve : LINES.santa)].flat().forEach(l => load(l.f));
   if (LINES.sleeps[left]) load(LINES.sleeps[left].f);
 
@@ -337,6 +339,74 @@ button:disabled{opacity:.6;cursor:default}
     });
   }
 
+  // Faces: MediaPipe's face detector runs on the phone, so the video never leaves it.
+  const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+  let detector = null;
+  const loadDetector = () => detector = detector || import(VISION + '/vision_bundle.mjs').then(async v => {
+    const files = await v.FilesetResolver.forVisionTasks(VISION + '/wasm');
+    const make = delegate => v.FaceDetector.createFromOptions(files, {
+      baseOptions: {modelAssetPath: 'models/face.tflite', delegate}, runningMode: 'VIDEO', minDetectionConfidence: .6});
+    try { return await make('GPU'); } catch (_) { return make('CPU'); }
+  }).catch(() => null);
+  if (opts.camera && opts.faces) (window.requestIdleCallback || setTimeout)(loadDetector);
+
+  // Watches the video during a scan. count is the face count most recent frames agree on (-1 until the
+  // detector runs), since when it last changed, close whether the biggest face fills the frame.
+  function watchFaces() {
+    const cv = $('faces'), g = cv.getContext('2d'), hist = [];
+    const w = {count: -1, since: performance.now(), close: false, found: false, on: true};
+    let det = null, at = 0;
+    const frame = () => {
+      if (!w.on) return;
+      requestAnimationFrame(frame);
+      const now = performance.now();
+      if (!det || video.readyState < 2 || now - at < 110) return;
+      at = now;
+      let faces = [];
+      try { faces = det.detectForVideo(video, now).detections.map(d => d.boundingBox); } catch (_) { return; }
+      const vw = video.videoWidth, vh = video.videoHeight, W = cv.clientWidth, H = cv.clientHeight, r = devicePixelRatio || 1;
+      if (cv.width !== Math.round(W * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); }
+      faces.sort((a, b) => b.width * b.height - a.width * a.height);
+      g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
+      const k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
+      faces.forEach((b, i) => {
+        // The video is shown mirrored, so the boxes are too.
+        const x = W - (ox + (b.originX + b.width) * k), y = oy + b.originY * k, bw = b.width * k, bh = b.height * k, c = Math.min(bw, bh) / 4;
+        g.strokeStyle = i ? '#ffd24a' : '#b9ffcb'; g.lineWidth = 3; g.shadowColor = g.strokeStyle; g.shadowBlur = 8;
+        g.beginPath();
+        for (const [px, py, dx, dy] of [[x, y, 1, 1], [x + bw, y, -1, 1], [x, y + bh, 1, -1], [x + bw, y + bh, -1, -1]])
+          { g.moveTo(px + dx * c, py); g.lineTo(px, py); g.lineTo(px, py + dy * c); }
+        g.stroke();
+        if (i) { g.fillStyle = '#ffd24a'; g.font = `800 ${Math.max(14, bh / 2.4)}px Nunito,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x + bw / 2, y + bh / 2); }
+      });
+      hist.push({n: faces.length, close: !!faces[0] && faces[0].width / Math.min(vw, vh) > .62});
+      if (hist.length > 8) hist.shift();
+      const tally = {};
+      hist.forEach(h => tally[h.n] = (tally[h.n] || 0) + 1);
+      const n = Number(Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0]);
+      if (n !== w.count) { w.count = n; w.since = now; }
+      w.close = hist.filter(h => h.close).length >= 5;
+      if (n > 0) w.found = true;
+    };
+    w.start = d => { det = d; if (d) frame(); };
+    w.stop = () => { w.on = false; g.clearRect(0, 0, cv.width, cv.height); };
+    return w;
+  }
+
+  // The elf answers what the camera sees, at most twice for each thing, and waits for it to be sorted out.
+  async function react(w, said, pool) {
+    for (let k = 0; k < 3; k++) {
+      const held = performance.now() - w.since;
+      const kind = w.count > 1 && held > 600 ? 'crowd' : w.count === 0 && w.found && held > 1000 ? 'gone' : w.close ? 'close' : null;
+      if (!kind || said[kind] >= 2) return;
+      const l = pool[kind][said[kind]++];
+      scanTxt.textContent = l.t;
+      if (!(await play(l.f, 'elf'))) await wait(1500);
+      const t0 = performance.now();
+      while (performance.now() - t0 < 2500 && (kind === 'crowd' ? w.count > 1 : kind === 'gone' ? w.count === 0 : w.close)) await wait(150);
+    }
+  }
+
   async function scan(stream) {
     video.classList.toggle('off', !stream);
     if (stream) { video.srcObject = stream; video.play().catch(() => {}); }
@@ -344,15 +414,21 @@ button:disabled{opacity:.6;cursor:default}
     scanEl.classList.add('on');
     const beeps = setInterval(() => sound(1500, .03, 'sine', .03), 280);
     const t0 = performance.now();
+    const w = watchFaces(), said = {crowd: 0, gone: 0, close: 0};
+    const pool = {crowd: shuffle(LINES.elf_crowd), gone: shuffle(LINES.elf_gone), close: shuffle(LINES.elf_close)};
+    if (stream && opts.faces) loadDetector().then(d => w.start(d));
     await wait(600);
+    // Give the scanner a moment to find a face before the elf starts.
+    for (let t = 0; t < 25 && w.count <= 0 && stream && opts.faces; t++) await wait(100);
     for (const l of [...shuffle(LINES.elf).slice(0, 2), any(LINES.elf_seen), any(LINES.elf_end)]) {
+      await react(w, said, pool);
       scanTxt.textContent = l.t;
       if (!(await play(l.f, 'elf'))) await wait(1500);
       await wait(250);
     }
     const rest = 5000 - (performance.now() - t0);
     if (rest > 0) await wait(rest);
-    clearInterval(beeps); scanEl.classList.remove('on');
+    w.stop(); clearInterval(beeps); scanEl.classList.remove('on');
     if (stream) { stream.getTracks().forEach(t => t.stop()); video.srcObject = null; }
     startRead();
   }
@@ -427,7 +503,7 @@ button:disabled{opacity:.6;cursor:default}
     if (reason) load(LINES.reasons[reason].f);
     renderSetup();
   });
-  for (const k of ['camera', 'voices', 'lock']) $('opt-' + k).addEventListener('change', e => { opts[k] = e.target.checked; store.set('settings', opts); renderSetup(); });
+  for (const k of ['camera', 'faces', 'voices', 'lock']) $('opt-' + k).addEventListener('change', e => { opts[k] = e.target.checked; store.set('settings', opts); renderSetup(); });
   $('clear-day').addEventListener('click', () => { store.set('last', null); renderSetup(); });
   const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   function renderSetup() {
@@ -438,7 +514,7 @@ button:disabled{opacity:.6;cursor:default}
     $('reasons').innerHTML = `<button type="button" data-r="" aria-pressed="${!reason}">Nothing</button>` +
       '<p class="sub">Good things</p>' + rs.filter(([, r]) => r.kind === 'good').map(chip).join('') +
       '<p class="sub">To work on</p>' + rs.filter(([, r]) => r.kind === 'work').map(chip).join('');
-    for (const k of ['camera', 'voices', 'lock']) $('opt-' + k).checked = opts[k];
+    for (const k of ['camera', 'faces', 'voices', 'lock']) $('opt-' + k).checked = opts[k];
     const last = store.get('last', null);
     $('day-state').textContent = last && last.day === today()
       ? `Read today: ${({good: 'Good', bad: 'Bad', close: 'Too close'})[kindOf(last.target)]}.` + (opts.lock ? ' Read again shows the same answer.' : '')
